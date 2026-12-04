@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Умный Планировщик</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#8b5cf6">
 <style>
   :root {
     --primary: #8b5cf6;
@@ -201,7 +203,7 @@
         </div>
         <button id="addShop" class="btn-add">Добавить в список</button>
         <div style="font-size: 11px; color: var(--text-muted); text-align: center; margin-top: -4px;">
-          Разделяйте запятой. Умный словарь сам разобьет слова без запятой (например "Лук морковь").
+          Разделяйте запятой. Умный словарь сам разобьет слова без запятой.
         </div>
       </div>
     </div>
@@ -218,13 +220,12 @@
 
 <script>
 const KEY_TASKS = 'planner.tasks.v8'; 
-const KEY_SHOP = 'planner.shopping.v5'; // Обновил версию для сброса старых ошибок
+const KEY_SHOP = 'planner.shopping.v5'; 
 
 const LABEL = { high: 'Важно', normal: 'Обычно', low: 'Не срочно' };
 const RECUR_LABEL = { daily: 'Ежедневно', weekly: 'Еженедельно', monthly: 'Ежемесячно' };
 const ORDER = { high: 0, normal: 1, low: 2 };
 
-// БАЗА ОДИНОЧНЫХ ПРОДУКТОВ (чтобы понимать, когда "Лук морковь" - это 2 товара)
 const SINGLE_PRODUCTS = [
     'лук', 'морковь', 'хлеб', 'молоко', 'кефир', 'сыр', 'мясо', 'курица', 'рыба', 'яйцо', 'яйца', 
     'картошка', 'картофель', 'помидор', 'огурец', 'капуста', 'яблоко', 'банан', 'лимон', 'чеснок', 
@@ -419,17 +420,14 @@ function addShopItem() {
   
   let finalParts = [];
   
-  // УМНАЯ РАЗБИВКА: если нет запятой, но есть 2 известных продукта через пробел
   parts.forEach(part => {
       let words = part.trim().split(/\s+/);
       if (words.length > 1) {
           let cleanWords = words.map(w => w.replace(/[.,!?;:]/g, '').toLowerCase());
-          
           let isPureList = cleanWords.every(w => {
               if (w === '') return true;
               return SINGLE_PRODUCTS.includes(w);
           });
-
           if (isPureList) {
               finalParts.push(...cleanWords);
               return;
@@ -487,7 +485,6 @@ function renderShop() {
     for (const item of items) {
       const li = document.createElement('li');
       li.className = item.done ? 'done' : '';
-      
       const qtyDisplay = item.qty % 1 === 0 ? item.qty : item.qty.toFixed(1);
 
       li.innerHTML = `
@@ -496,118 +493,4 @@ function renderShop() {
           <span class="checkmark"></span>
         </label>
         <div class="task-body">
-          <div class="task-info">
-            <div class="task-title">${esc(item.name)}</div>
-          </div>
-          <div class="qty-controls">
-            <button class="qty-btn" data-shop-act="dec" data-id="${item.id}">−</button>
-            <span class="qty-val">${qtyDisplay}</span>
-            <button class="qty-btn" data-shop-act="inc" data-id="${item.id}">+</button>
-          </div>
-        </div>
-        <button class="btn-del" data-shop-act="del" data-id="${item.id}" title="Удалить">✕</button>`;
-      
-      ul.appendChild(li);
-    }
-    container.appendChild(ul);
-  }
-
-  $('#emptyShop').hidden = shopItems.length > 0;
-}
-
-$('#add').addEventListener('click', addTask);
-$('#title').addEventListener('keydown', e => { if (e.key === 'Enter') addTask(); });
-
-$('#addShop').addEventListener('click', addShopItem);
-$('#shopTitle').addEventListener('keydown', e => { if (e.key === 'Enter') addShopItem(); });
-
-$('#clearBought').addEventListener('click', () => {
-  shopItems = shopItems.filter(i => !i.done);
-  saveShop(); renderShop();
-});
-
-$('#list').addEventListener('click', e => {
-  const el = e.target.closest('[data-act]'); if (!el) return;
-  const id = el.dataset.id; const t = tasks.find(x => x.id === id); if (!t) return;
-
-  if (el.dataset.act === 'toggle') {
-    const isChecking = !t.done;
-    if (isChecking && t.recurrence && t.recurrence !== 'none') {
-      const nextDate = getNextDate(t.due, t.recurrence);
-      tasks.push({ ...t, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), due: nextDate, done: false, created: Date.now() });
-      t.done = true;
-    } else { t.done = !t.done; }
-    saveTasks(); renderTasks();
-  }
-  if (el.dataset.act === 'del') { tasks = tasks.filter(x => x.id !== id); saveTasks(); renderTasks(); }
-  if (el.dataset.act === 'edit') {
-    const newTitle = prompt("Редактировать задачу:", t.title);
-    if (newTitle && newTitle.trim() !== "" && newTitle !== t.title) { t.title = newTitle.trim(); saveTasks(); renderTasks(); }
-  }
-});
-
-$('#shoppingListContainer').addEventListener('click', e => {
-  const el = e.target.closest('[data-shop-act]'); if (!el) return;
-  const id = el.dataset.id; const item = shopItems.find(x => x.id === id); if (!item) return;
-
-  if (el.dataset.shopAct === 'toggle') { item.done = !item.done; saveShop(); renderShop(); }
-  if (el.dataset.shopAct === 'del') { shopItems = shopItems.filter(x => x.id !== id); saveShop(); renderShop(); }
-  if (el.dataset.shopAct === 'inc') { item.qty += (item.qty % 1 === 0) ? 1 : 0.5; saveShop(); renderShop(); }
-  if (el.dataset.shopAct === 'dec') { if (item.qty > 0.5) { item.qty -= (item.qty % 1 === 0) ? 1 : 0.5; saveShop(); renderShop(); } }
-});
-
-document.querySelectorAll('[data-filter]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    filter = btn.dataset.filter;
-    document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
-    renderTasks();
-  });
-});
-document.querySelectorAll('[data-time]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    timeFilter = btn.dataset.time;
-    document.querySelectorAll('[data-time]').forEach(b => b.classList.toggle('active', b === btn));
-    renderTasks();
-  });
-});
-
-function setupVoice(inputId, btnId, placeholderDefault) {
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const btn = document.getElementById(btnId); const input = document.getElementById(inputId);
-  if (!SpeechRecognition) { btn.style.display = 'none'; return; }
-
-  const recognition = new SpeechRecognition();
-  recognition.lang = 'ru-RU'; recognition.interimResults = false; recognition.maxAlternatives = 1;
-  let isListening = false;
-
-  btn.addEventListener('click', () => { if (isListening) recognition.stop(); else recognition.start(); });
-
-  recognition.onstart = () => {
-    isListening = true; btn.classList.add('listening'); btn.textContent = '🛑'; input.placeholder = "Слушаю...";
-  };
-
-  recognition.onresult = (event) => {
-    let speechResult = event.results[0][0].transcript;
-    if (inputId === 'shopTitle') {
-      speechResult = speechResult.replace(/\s+и\s+/gi, ', ');
-    }
-    input.value = input.value ? input.value + ' ' + speechResult : speechResult;
-  };
-
-  recognition.onerror = (event) => {
-    if (event.error === 'not-allowed') alert('Пожалуйста, разрешите доступ к микрофону!');
-  };
-
-  recognition.onend = () => {
-    isListening = false; btn.classList.remove('listening'); btn.textContent = '🎤'; input.placeholder = placeholderDefault;
-  };
-}
-
-setupVoice('title', 'micBtn', 'Что нужно сделать?');
-setupVoice('shopTitle', 'shopMicBtn', 'Лук морковь, Молоко 2...');
-
-renderTasks();
-renderShop();
-</script>
-</body>
-          </html>
+          <div class="task-info
